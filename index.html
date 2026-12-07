@@ -126,8 +126,18 @@
     }
     window.addEventListener('message', function (ev) {
       var d = ev.data || {};
-      if (typeof d !== 'object' || d.type !== 'rk-app-ready') return;
+      if (typeof d !== 'object' || !/^rk-app-(ready|keep|keep-get)$/.test(String(d.type))) return;
       if (!/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(String(ev.origin)) || !fromOurFrame(ev.source)) return;
+      /* نسخة احتياطية من رمز الجهاز وتذكرة «افتكرني» في تخزين التطبيق نفسه (تخزين الإطار الداخلي ممكن يضيع) */
+      var KEEP = 'rk_keep_admin', box = {};
+      try { box = JSON.parse(localStorage.getItem(KEEP) || '{}') || {}; } catch (e) { box = {}; }
+      if (d.type === 'rk-app-keep') {
+        if (d.k !== 'rk_device' && d.k !== 'rk_refresh') return;
+        if (d.v && typeof d.v === 'string' && d.v.length < 600) box[d.k] = d.v; else delete box[d.k];
+        try { localStorage.setItem(KEEP, JSON.stringify(box)); } catch (e) {}
+        return;
+      }
+      if (d.type === 'rk-app-keep-get') { try { ev.source.postMessage({ type: 'rk-keep', data: box }, ev.origin); } catch (e) {} return; }
       rkpReady(ev, d);
     });
   })();
