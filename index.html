@@ -112,6 +112,44 @@
     if (d.type === 'rk-sw-open' && d.screen) rkpSend({ type: 'rk-go', screen: d.screen });
     if (d.type === 'rk-sw-open' && d.app && window.RKP_OPEN) window.RKP_OPEN(d.app);
   });
+  /* ===================== زرار الرجوع في الموبايل =====================
+   * زمان كان بيقفل التطبيق على طول. دلوقتي: أول ضغطة بتسأل المنصة (تقفل نافذة أو ترجع للرئيسية)،
+   * ولو كنا في الرئيسية: «اضغط رجوع تاني للخروج»، والضغطة التانية خلال ثانيتين بس هي اللي بتقفل. */
+  (function () {
+    var lastAsk = 0, armed = 0, waiting = null;
+    function guard() { try { history.pushState({ rk: 1 }, ''); } catch (e) {} }
+    function toast(t) {
+      var x = document.getElementById('rkBackToast');
+      if (!x) {
+        x = document.createElement('div'); x.id = 'rkBackToast';
+        x.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));z-index:30;background:rgba(15,23,42,.92);color:#fff;border-radius:999px;padding:10px 18px;font:inherit;font-size:14px;direction:rtl;transition:opacity .3s';
+        document.body.appendChild(x);
+      }
+      x.textContent = t; x.style.opacity = '1';
+      clearTimeout(x._t); x._t = setTimeout(function () { x.style.opacity = '0'; }, 1800);
+    }
+    function atHome() {
+      if (armed && Date.now() - armed < 2000) { window.removeEventListener('popstate', onPop); history.back(); return; }
+      armed = Date.now(); guard(); toast('اضغط رجوع مرة تانية للخروج');
+    }
+    function onPop() {
+      if (!RKP.srcs.length) return atHome();
+      guard();
+      lastAsk = Date.now();
+      clearTimeout(waiting);
+      waiting = setTimeout(function () { waiting = null; atHome(); }, 1200);   // المنصة ما ردتش (لسه بتحمّل)
+      rkpSend({ type: 'rk-back', id: lastAsk });
+    }
+    window.addEventListener('message', function (ev) {
+      var d = ev.data || {};
+      if (d.type !== 'rk-back-done' || !/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(String(ev.origin))) return;
+      if (d.id !== lastAsk || !waiting) return;
+      clearTimeout(waiting); waiting = null;
+      if (!d.handled) atHome(); else armed = 0;
+    });
+    guard();
+    window.addEventListener('popstate', onPop);
+  })();
   /* علامة العدد على الأيقونة بتتمسح أول ما التطبيق يتفتح */
   function rkpClearBadge() {
     try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {}
