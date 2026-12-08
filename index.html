@@ -75,7 +75,8 @@
           if (!firebase.apps.length) firebase.initializeApp(RKP.cfg.firebase);
           firebase.messaging().getToken({ vapidKey: RKP.cfg.vapidKey, serviceWorkerRegistration: reg }).then(function (t) {
             if (t) { RKP.token = t; rkpSend({ type: 'rk-push-token', token: t }); }
-          }).catch(function (e) { console.warn('push token', e); });
+            rkpStatus();
+          }).catch(function (e) { console.warn('push token', e); rkpStatus(); });
         } catch (e) { console.warn('push', e); }
       });
     });
@@ -96,12 +97,30 @@
       try { Notification.requestPermission().then(function (p) { if (p === 'granted') rkpToken(); }); } catch (e) {}
     };
   }
+  /* حالة الإشعارات على الجهاز ده (للشاشة «الإشعارات على الجهاز ده» في المنصة) */
+  function rkpStatus() {
+    var st = { type: 'rk-push-status', supported: rkpSupported(), permission: ('Notification' in window) ? Notification.permission : 'unsupported',
+      token: !!RKP.token, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone, cfg: !!RKP.cfg };
+    rkpSend(st);
+  }
+  /* زرار «فعّل الإشعارات» من جوه المنصة (الضغطة نفسها بتسمح بطلب الإذن) */
+  function rkpAsk() {
+    try { localStorage.removeItem('rk_push_later'); } catch (e) {}
+    var b = document.getElementById('rkpBan'); if (b) b.remove();
+    if (!rkpSupported()) return rkpStatus();
+    if (Notification.permission === 'granted') { rkpToken(); return setTimeout(rkpStatus, 2500); }
+    try {
+      Notification.requestPermission().then(function (p) { if (p === 'granted') rkpToken(); else if (p === 'default') rkpBanner(); rkpStatus(); setTimeout(rkpStatus, 3000); })
+        .catch(function () { rkpBanner(); rkpStatus(); });
+    } catch (e) { rkpBanner(); rkpStatus(); }
+  }
   function rkpReady(ev, d) {
     var known = RKP.srcs.some(function (s) { return s.w === ev.source; });
     if (!known) RKP.srcs.push({ w: ev.source, o: ev.origin });
     if (RKP.pendingGo) { try { ev.source.postMessage({ type: 'rk-go', screen: RKP.pendingGo }, ev.origin); } catch (e) {} RKP.pendingGo = ''; }
-    if (!d.push || !d.push.firebase || !d.push.vapidKey || !rkpSupported()) return;
+    if (!d.push || !d.push.firebase || !d.push.vapidKey || !rkpSupported()) { rkpStatus(); return; }
     RKP.cfg = d.push;
+    rkpStatus();
     if (RKP.token) { try { ev.source.postMessage({ type: 'rk-push-token', token: RKP.token }, ev.origin); } catch (e) {} return; }
     if (Notification.permission === 'granted') rkpToken();
     else if (Notification.permission === 'default') rkpBanner();
@@ -164,7 +183,7 @@
     }
     window.addEventListener('message', function (ev) {
       var d = ev.data || {};
-      if (typeof d !== 'object' || !/^rk-app-(ready|keep|keep-get)$/.test(String(d.type))) return;
+      if (typeof d !== 'object' || !/^(rk-app-(ready|keep|keep-get)|rk-push-status\?|rk-push-ask)$/.test(String(d.type))) return;
       if (!/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(String(ev.origin)) || !fromOurFrame(ev.source)) return;
       /* نسخة احتياطية من رمز الجهاز وتذكرة «افتكرني» في تخزين التطبيق نفسه (تخزين الإطار الداخلي ممكن يضيع) */
       var KEEP = 'rk_keep_admin', box = {};
@@ -176,6 +195,8 @@
         return;
       }
       if (d.type === 'rk-app-keep-get') { try { ev.source.postMessage({ type: 'rk-keep', data: box }, ev.origin); } catch (e) {} return; }
+      if (d.type === 'rk-push-status?') { rkpStatus(); return; }
+      if (d.type === 'rk-push-ask') { rkpAsk(); return; }
       rkpReady(ev, d);
     });
   })();
