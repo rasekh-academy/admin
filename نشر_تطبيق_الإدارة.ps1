@@ -47,7 +47,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 git remote remove origin 2>$null
 git remote add origin "https://github.com/$owner/$repo.git"
-git push -u origin main --force
+# التعديلات اللي اتعملت من التليفون (عن طريق Claude) بتتسحب الأول، عشان الرفع ما يمسحهاش
+git fetch origin main 2>$null | Out-Null
+if ($LASTEXITCODE -eq 0) { git pull --rebase -X theirs origin main 2>$null | Out-Null }
+git push -u origin main
 if ($LASTEXITCODE -ne 0) { Write-Host "❌ الرفع فشل." -ForegroundColor Red; exit 1 }
 
 # تشغيل GitHub Pages (أول مرة)
