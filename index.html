@@ -46,10 +46,20 @@
     /* رابط نشر منصة الإدارة الثابت (لو اتغير يتعدل هنا بس) */
     var ADMIN = 'https://script.google.com/macros/s/AKfycbyD_J9EGJmJLpZjn9AIzmvaLROHIjVrZMQy0IOJFYClV5L4vr0P7lnOHVORslMe5sRqYg/exec?app=1';
     var f = document.getElementById('f'), loading = document.getElementById('loading'), off = document.getElementById('offline');
-    function open() { loading.classList.remove('off'); f.setAttribute('src', ADMIN); }
-    f.addEventListener('load', function () { setTimeout(function () { loading.classList.add('off'); }, 500); });
-    function net() { off.classList.toggle('on', navigator.onLine === false); }
-    window.addEventListener('online', function () { net(); open(); });
+    /* «المنصة شغالة»: المنصة جوه الإطار بتبعت رسالة أول ما تشتغل (rk-app-alive وغيرها). وهي شغالة بتكمل من غير نت
+       (الحفظ على الجهاز وطابور الإرسال)، فرسالة «مفيش إنترنت» بتظهر بس لو المنصة نفسها ما فتحتش،
+       ورجوع النت ما بيعيدش تحميلها (كان بيضيّع اللي المستخدم بيكتبه). */
+    var alive = false, aliveT = null, lastAlive = 0;
+    function net() { off.classList.toggle('on', !alive && navigator.onLine === false); }
+    function open() { alive = false; loading.classList.remove('off'); f.setAttribute('src', ADMIN); }
+    f.addEventListener('load', function () {
+      setTimeout(function () { loading.classList.add('off'); }, 500);
+      /* الإطار اتحمّل (أو اتعاد تحميله من جوه): لو المنصة ما بعتتش إنها شغالة خلال ثواني والنت فاصل، تظهر الرسالة */
+      var t0 = Date.now(); clearTimeout(aliveT);
+      aliveT = setTimeout(function () { if (lastAlive < t0 - 3000) alive = false; net(); }, 5000);
+    });
+    window.RK_ALIVE = function () { alive = true; lastAlive = Date.now(); net(); };
+    window.addEventListener('online', function () { if (!alive) open(); net(); });
     window.addEventListener('offline', net);
     document.getElementById('retry').addEventListener('click', function () { net(); if (navigator.onLine !== false) open(); });
     net(); open();
@@ -183,8 +193,10 @@
     }
     window.addEventListener('message', function (ev) {
       var d = ev.data || {};
-      if (typeof d !== 'object' || !/^(rk-app-(ready|keep|keep-get)|rk-push-status\?|rk-push-ask)$/.test(String(d.type))) return;
+      if (typeof d !== 'object' || !/^(rk-app-(ready|keep|keep-get|alive)|rk-push-status\?|rk-push-ask)$/.test(String(d.type))) return;
       if (!/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(String(ev.origin)) || !fromOurFrame(ev.source)) return;
+      if (window.RK_ALIVE) window.RK_ALIVE();
+      if (d.type === 'rk-app-alive') return;
       /* نسخة احتياطية من رمز الجهاز وتذكرة «افتكرني» في تخزين التطبيق نفسه (تخزين الإطار الداخلي ممكن يضيع) */
       var KEEP = 'rk_keep_admin', box = {};
       try { box = JSON.parse(localStorage.getItem(KEEP) || '{}') || {}; } catch (e) { box = {}; }
